@@ -1,0 +1,1608 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>巧拼好友 - 老师端</title>
+<script src="https://unpkg.com/mqtt@5.15.1/dist/mqtt.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+    font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
+    background: #5b9fd6;
+    min-height: 100vh;
+    padding: 30px 40px;
+    display: flex;
+    flex-direction: column;
+    color: #f0f5ff;
+}
+.container {
+    max-width: 1600px;
+    margin: 0 auto;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 0;
+}
+.header {
+    text-align: center;
+    margin-bottom: 20px;
+    padding-top: 10px;
+}
+.header h1 {
+    font-size: 48px;
+    font-weight: 900;
+    background: linear-gradient(135deg, #60a5fa 0%, #fbbf24 50%, #f97316 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: 6px;
+    filter: drop-shadow(0 2px 12px rgba(96, 165, 250, 0.3));
+}
+
+/* 控制面板 */
+.control-panel {
+    background: rgba(255, 255, 255, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    border-radius: 16px;
+    padding: 22px 32px;
+    margin-bottom: 24px;
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.15);
+}
+.room-info {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+.room-id-box {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.room-label {
+    font-size: 15px;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 3px;
+}
+.room-id {
+    font-size: 26px;
+    font-weight: 700;
+    color: #1e40af;
+    background: rgba(59, 130, 246, 0.1);
+    padding: 8px 20px;
+    border-radius: 10px;
+    letter-spacing: 6px;
+    border: 1px solid rgba(59, 130, 246, 0.3);
+}
+.stats-inline {
+    display: flex;
+    gap: 28px;
+    font-size: 15px;
+    color: #64748b;
+}
+.stats-inline .stat-item strong {
+    color: #1e40af;
+    font-size: 19px;
+    margin-left: 6px;
+    font-weight: 700;
+}
+.toolbar {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.toolbar button {
+    padding: 10px 22px;
+    border: none;
+    border-radius: 8px;
+    font-size: 15px;
+    cursor: pointer;
+    background: rgba(59, 130, 246, 0.1);
+    color: #2563eb;
+    transition: all 0.25s;
+    border: 1px solid rgba(59, 130, 246, 0.3);
+    font-weight: 600;
+}
+.toolbar button:hover {
+    background: rgba(59, 130, 246, 0.2);
+    color: #1e40af;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.2);
+}
+.toolbar .btn-danger {
+    background: rgba(239, 68, 68, 0.12);
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.2);
+}
+.toolbar .btn-danger:hover {
+    background: rgba(239, 68, 68, 0.25);
+}
+.status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 24px;
+    border-radius: 20px;
+    font-size: 17px;
+    font-weight: 700;
+    background: rgba(241, 245, 249, 0.9);
+    border: 1px solid rgba(203, 213, 225, 0.5);
+}
+.status-online {
+    background: rgba(46, 204, 113, 0.1);
+    color: #86efac;
+    border-color: rgba(46, 204, 113, 0.25);
+    box-shadow: 0 0 20px rgba(46, 204, 113, 0.12);
+}
+.status-offline {
+    background: rgba(239, 68, 68, 0.1);
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.2);
+}
+.status-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+}
+.status-online .status-dot {
+    background: #2ecc71;
+    box-shadow: 0 0 10px rgba(46, 204, 113, 0.6);
+}
+.status-offline .status-dot {
+    background: #ef4444;
+}
+@keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.6; transform: scale(0.85); }
+}
+
+/* 排行榜 */
+.leaderboard {
+    background: rgba(255, 255, 255, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    border-radius: 16px;
+    padding: 22px;
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.15);
+    flex: 1;
+}
+.leaderboard-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(203, 213, 225, 0.5);
+}
+.leaderboard-title {
+    font-size: 24px;
+    color: #1e40af;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-weight: 700;
+}
+.leaderboard-title::before {
+    content: '👥';
+    font-size: 24px;
+    text-shadow: 0 0 8px rgba(255, 255, 255, 0.3);
+}
+.last-update {
+    font-size: 15px;
+    color: #94a3b8;
+}
+
+/* 表格样式 */
+.table-container {
+    overflow: visible;
+}
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 18px;
+}
+thead {
+    background: linear-gradient(135deg, #1e40af 0%, #1e3a8a 100%);
+    color: white;
+}
+th {
+    padding: 20px 16px;
+    text-align: center;
+    font-weight: 700;
+    white-space: nowrap;
+    font-size: 19px;
+    letter-spacing: 1px;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+th:first-child {
+    border-radius: 12px 0 0 0;
+}
+th:last-child {
+    border-radius: 0 12px 0 0;
+}
+td {
+    padding: 20px 16px;
+    text-align: center;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+    font-size: 20px;
+    color: #0f172a;
+}
+td:first-child {
+    width: 90px;
+    font-weight: 800;
+    font-size: 22px;
+}
+tbody tr {
+    user-select: none;
+    -webkit-user-select: none;
+    background: #f1f5f9;
+}
+tbody tr:nth-child(even) {
+    background: #e2e8f0;
+}
+tbody tr:hover {
+    background: #bfdbfe;
+    box-shadow: inset 4px 0 0 #3b82f6;
+}
+
+/* 排名样式 */
+.rank-1 {
+    background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%) !important;
+    box-shadow: inset 4px 0 0 #f59e0b, 0 0 30px rgba(251, 191, 36, 0.4);
+    animation: glow-gold 3s ease-in-out infinite;
+    transform: scale(1.02);
+    z-index: 10;
+    position: relative;
+}
+.rank-1 td {
+    border-bottom: none;
+    color: #78350f;
+    font-weight: 800;
+    text-shadow: none;
+}
+.rank-2 {
+    background: linear-gradient(135deg, #fb923c 0%, #ea580c 100%) !important;
+    box-shadow: inset 4px 0 0 #ea580c, 0 0 25px rgba(251, 146, 60, 0.35);
+    transform: scale(1.01);
+    z-index: 9;
+    position: relative;
+}
+.rank-2 td {
+    border-bottom: none;
+    color: #7c2d12;
+    font-weight: 800;
+    text-shadow: none;
+}
+.rank-3 {
+    background: linear-gradient(135deg, #f87171 0%, #ef4444 100%) !important;
+    box-shadow: inset 4px 0 0 #ef4444, 0 0 25px rgba(239, 68, 68, 0.35);
+    transform: scale(1.01);
+    z-index: 9;
+    position: relative;
+}
+.rank-3 td {
+    border-bottom: none;
+    color: #7f1d1d;
+    font-weight: 800;
+    text-shadow: none;
+}
+.rank-1 td:first-child, .rank-2 td:first-child, .rank-3 td:first-child {
+    font-size: 28px;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+}
+.rank-number {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+    color: #fff;
+    font-weight: 800;
+    font-size: 20px;
+    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.4);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+.rank-1 .rank-number {
+    background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+    color: #fff;
+    box-shadow: 0 0 28px rgba(251, 191, 36, 0.7);
+    font-size: 0;
+    width: 56px;
+    height: 56px;
+}
+.rank-1 .rank-number::before {
+    content: '🥇';
+    font-size: 28px;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+}
+.rank-2 .rank-number {
+    background: linear-gradient(135deg, #cbd5e1 0%, #94a3b8 100%);
+    color: #fff;
+    box-shadow: 0 0 24px rgba(148, 163, 184, 0.6);
+    font-size: 0;
+    width: 54px;
+    height: 54px;
+}
+.rank-2 .rank-number::before {
+    content: '🥈';
+    font-size: 26px;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+}
+.rank-3 .rank-number {
+    background: linear-gradient(135deg, #fb923c 0%, #ea580c 100%);
+    color: #fff;
+    box-shadow: 0 0 24px rgba(251, 146, 60, 0.6);
+    font-size: 0;
+    width: 54px;
+    height: 54px;
+}
+.rank-3 .rank-number::before {
+    content: '🥉';
+    font-size: 26px;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+}
+@keyframes glow-gold {
+    0%, 100% { box-shadow: inset 4px 0 0 #fbbf24, 0 0 25px rgba(251, 191, 36, 0.08); }
+    50% { box-shadow: inset 4px 0 0 #fbbf24, 0 0 35px rgba(251, 191, 36, 0.15); }
+}
+
+/* 学生信息 */
+.student-name {
+    font-weight: 800;
+    color: #0f172a;
+    font-size: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+}
+.online-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #2ecc71;
+    box-shadow: 0 0 0 2px rgba(46, 204, 113, 0.2), 0 0 8px rgba(46, 204, 113, 0.4);
+    display: inline-block;
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.6);
+}
+.offline-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #64748b;
+    display: inline-block;
+}
+.student-class {
+    font-size: 18px;
+    color: #475569;
+    margin-top: 4px;
+    font-weight: 700;
+}
+
+/* 进度条 */
+.progress-cell {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+.progress-bar {
+    width: 90px;
+    height: 14px;
+    background: rgba(15, 23, 42, 0.12);
+    border-radius: 7px;
+    overflow: hidden;
+}
+.progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #60a5fa 0%, #3b82f6 100%);
+    border-radius: 7px;
+    transition: width 0.5s ease;
+    box-shadow: 0 0 12px rgba(96, 165, 250, 0.35);
+}
+.progress-text {
+    font-size: 20px;
+    color: #0f172a;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+/* 时间显示 */
+.time-display {
+    font-family: 'Courier New', monospace;
+    font-weight: 700;
+    color: #0f172a;
+    font-size: 20px;
+}
+.time-display.good {
+    color: #0f172a;
+}
+.time-display.warning {
+    color: #0f172a;
+}
+.time-display.danger {
+    color: #0f172a;
+}
+
+/* 得分 */
+.score {
+    font-weight: 800;
+    font-size: 24px;
+}
+.score-perfect {
+    color: #0f172a;
+}
+.score-good {
+    color: #0f172a;
+}
+.score-normal {
+    color: #0f172a;
+}
+
+/* 空状态 */
+.empty-state {
+    text-align: center;
+    padding: 80px 20px;
+    color: rgba(100, 116, 139, 0.7);
+}
+.empty-state-icon {
+    font-size: 72px;
+    margin-bottom: 24px;
+    opacity: 0.3;
+}
+.empty-state-text {
+    font-size: 18px;
+    color: #5a7a9a;
+}
+
+/* 响应式 */
+@media (max-width: 768px) {
+    body {
+        padding: 10px;
+    }
+    .header h1 {
+        font-size: 28px;
+    }
+    .room-id {
+        font-size: 24px;
+        padding: 8px 16px;
+    }
+    th, td {
+        padding: 10px 8px;
+        font-size: 13px;
+    }
+    .student-name {
+        font-size: 14px;
+    }
+    .progress-bar {
+        width: 50px;
+    }
+}
+
+/* 动画 */
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+tbody tr.new-row {
+    animation: fadeIn 0.4s ease;
+}
+
+/* 连接设置弹窗 */
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(10, 20, 40, 0.85);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+}
+.modal-box {
+    background: linear-gradient(135deg, #1a2d50 0%, #162445 100%);
+    border: 1px solid rgba(96, 165, 250, 0.2);
+    border-radius: 20px;
+    padding: 40px;
+    width: 90%;
+    max-width: 520px;
+    box-shadow: 0 20px 60px rgba(0, 20, 60, 0.5);
+}
+.modal-title {
+    font-size: 24px;
+    margin-bottom: 24px;
+    color: #fff;
+    font-weight: 700;
+}
+.form-group {
+    margin-bottom: 24px;
+}
+.form-label {
+    display: block;
+    margin-bottom: 10px;
+    color: #7a9aba;
+    font-size: 14px;
+    font-weight: 500;
+}
+.form-input {
+    width: 100%;
+    padding: 14px 18px;
+    border: 1px solid rgba(96, 165, 250, 0.2);
+    border-radius: 12px;
+    font-size: 16px;
+    transition: all 0.3s;
+    background: rgba(255, 255, 255, 0.07);
+    color: #e8f0ff;
+}
+.form-input:focus {
+    outline: none;
+    border-color: #60a5fa;
+    box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.15);
+}
+.form-input::placeholder {
+    color: rgba(255,255,255,0.75);
+}
+.form-hint {
+    margin-top: 8px;
+    font-size: 13px;
+    color: #5a7a9a;
+}
+.btn-group {
+    display: flex;
+    gap: 12px;
+    margin-top: 28px;
+}
+.btn {
+    flex: 1;
+    padding: 14px 24px;
+    border: none;
+    border-radius: 12px;
+    font-size: 16px;
+    cursor: pointer;
+    transition: all 0.3s;
+    font-weight: 600;
+}
+.btn-primary {
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    color: white;
+    box-shadow: 0 4px 15px rgba(37, 99, 235, 0.3);
+}
+.btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(37, 99, 235, 0.4);
+}
+.btn-secondary {
+    background: rgba(255,255,255,0.1);
+    color: #7a9aba;
+    border: 1px solid rgba(255,255,255,0.12);
+}
+.btn-secondary:hover {
+    background: rgba(255,255,255,0.12);
+}
+</style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>🏆 巧拼好友</h1>
+    </div>
+
+    <div class="control-panel">
+        <div class="room-info">
+            <div class="room-id-box">
+                <span class="room-label">房间号</span>
+                <span class="room-id" id="roomId">----</span>
+            </div>
+            <div class="stats-inline">
+                <span class="stat-item">🟢 在线 <strong id="onlineCount">0</strong></span>
+                <span class="stat-item">✅ 完成 <strong id="completedCount">0</strong></span>
+                <span class="stat-item">⏱ 全通平均 <strong id="avgTime">--:--</strong></span>
+            </div>
+            <span class="status-badge status-offline" id="statusBadge">
+                <span class="status-dot"></span>
+                <span id="statusText">未连接</span>
+            </span>
+        </div>
+        <div class="toolbar">
+            <button onclick="exportData('csv')">📊 CSV</button>
+            <button onclick="exportData('json')">📋 JSON</button>
+            <button onclick="clearLocalStorage(); location.reload();" class="btn-danger">🗑️ 清空</button>
+        </div>
+    </div>
+
+    <div class="leaderboard">
+        <div class="leaderboard-header">
+            <h2 class="leaderboard-title">学生列表</h2>
+            <span class="last-update" id="lastUpdate">--</span>
+        </div>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 70px;">排名</th>
+                        <th style="width: 130px;">姓名</th>
+                        <th style="width: 90px;">班级</th>
+                        <th style="width: 100px;">当前关卡</th>
+                        <th style="width: 90px;">关卡进度</th>
+                        <th style="width: 90px;">本关用时</th>
+                        <th style="width: 90px;">总得分</th>
+                        <th style="width: 90px;">总用时</th>
+                    </tr>
+                </thead>
+                <tbody id="leaderboardBody">
+                    <tr>
+                        <td colspan="8" class="empty-state">
+                            <div class="empty-state-icon">📊</div>
+                            <div class="empty-state-text">等待学生加入...</div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- 连接设置弹窗 -->
+<div class="modal-overlay" id="connectModal" style="display: none;">
+    <div class="modal-box">
+        <h3 class="modal-title">🔗 MQTT 连接设置</h3>
+        <div class="form-group">
+            <label class="form-label">房间号</label>
+            <input type="text" class="form-input" id="inputRoomId" placeholder="输入4位房间号" maxlength="4" value="">
+            <div class="form-hint">学生端将使用此房间号加入</div>
+        </div>
+        <div class="form-group">
+            <label class="form-label">MQTT Broker 地址</label>
+            <input type="text" class="form-input" id="inputBrokerUrl" placeholder="ws://broker.emqx.io:8083/mqtt" value="ws://broker.emqx.io:8083/mqtt">
+            <div class="form-hint">使用公共MQTT Broker或自建Broker</div>
+        </div>
+        <div class="btn-group">
+            <button class="btn btn-secondary" onclick="generateRoomId()">🎲 随机生成</button>
+            <button class="btn btn-primary" onclick="connectMQTT()">🚀 启动房间</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ==================== 配置 ====================
+const CONFIG = {
+    DEFAULT_BROKER: 'ws://broker.emqx.io:8083/mqtt',
+    TOPIC_PREFIX: 'tangram',
+    LEVELS_COUNT: 3
+};
+
+// ==================== 状态管理 ====================
+let mqttClient = null;
+let roomId = '';
+let brokerUrl = '';
+let students = new Map(); // studentId -> studentData
+let isConnected = false;
+
+// ==================== 本地存储 ====================
+const STORAGE_KEY = 'tangram_teacher_data';
+const STORAGE_ROOM_KEY = 'tangram_current_room';
+
+// 保存数据到本地存储
+function saveToLocalStorage() {
+    const data = {
+        students: Array.from(students.entries()).map(([key, student]) => {
+            // 深拷贝 student，确保 levelStartTimes 被序列化
+            return [key, {
+                ...student,
+                levelStartTimes: student.levelStartTimes || {},
+                levelStates: student.levelStates || {}
+            }];
+        }),
+        roomId: roomId,
+        brokerUrl: brokerUrl,
+        saveTime: Date.now()
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+// 从本地存储加载数据
+function loadFromLocalStorage() {
+    try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+            const data = JSON.parse(saved);
+            if (data.students && data.students.length > 0) {
+                // 恢复学生数据，确保必要属性存在
+                data.students.forEach(([key, student]) => {
+                    student.levelStartTimes = student.levelStartTimes || {};
+                    student.levelTimes = student.levelTimes || {};
+                    student.levelStates = student.levelStates || {};
+                    student.totalScore = student.totalScore || 0;
+                    student.totalTime = student.totalTime || 0;
+                    students.set(key, student);
+                });
+                roomId = data.roomId || '';
+                brokerUrl = data.brokerUrl || '';
+                console.log('Loaded data from localStorage:', students.size, 'students');
+                
+                // 刷新后给所有学生一个宽限期，避免立即被标记为离线
+                // 学生端心跳每3秒发送一次，给5秒宽限期
+                const now = Date.now();
+                students.forEach(student => {
+                    student.lastUpdate = now;
+                    // 如果之前是在线的，保持在线；如果是离线的，保持离线
+                    // 等收到心跳或超时后再更新状态
+                });
+                
+                return true;
+            }
+        }
+    } catch (e) {
+        console.error('Load from localStorage failed:', e);
+    }
+    return false;
+}
+
+// 清除本地存储
+function clearLocalStorage() {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(STORAGE_ROOM_KEY);
+}
+
+// 页面加载时静默恢复数据
+window.addEventListener('load', () => {
+    if (loadFromLocalStorage()) {
+        // 恢复显示
+        updateLeaderboard();
+        // 静默恢复，自动填入上次配置并连接
+        document.getElementById('inputRoomId').value = roomId;
+        document.getElementById('inputBrokerUrl').value = brokerUrl;
+        // 显示连接弹窗，但已预填数据，用户只需点击连接
+        showConnectModal();
+        console.log('[Init] Restored', students.size, 'students from localStorage, room:', roomId);
+    } else {
+        // 没有历史数据，显示连接弹窗
+        showConnectModal();
+    }
+});
+
+// ==================== MQTT 连接 ====================
+function generateRoomId() {
+    const id = Math.floor(1000 + Math.random() * 9000).toString();
+    document.getElementById('inputRoomId').value = id;
+}
+
+function showConnectModal() {
+    document.getElementById('connectModal').style.display = 'flex';
+    generateRoomId();
+}
+
+function connectMQTT() {
+    roomId = document.getElementById('inputRoomId').value.trim();
+    brokerUrl = document.getElementById('inputBrokerUrl').value.trim();
+    
+    if (!roomId || roomId.length !== 4) {
+        alert('请输入4位房间号');
+        return;
+    }
+    if (!brokerUrl) {
+        alert('请输入MQTT Broker地址');
+        return;
+    }
+    
+    document.getElementById('connectModal').style.display = 'none';
+    document.getElementById('roomId').textContent = roomId;
+    const brokerUrlEl = document.getElementById('brokerUrl');
+    if (brokerUrlEl) brokerUrlEl.textContent = brokerUrl;
+    
+    // 连接MQTT
+    initMQTT();
+}
+
+function initMQTT() {
+    console.log('Connecting to MQTT broker:', brokerUrl);
+    
+    mqttClient = mqtt.connect(brokerUrl, {
+        clientId: `teacher_${roomId}_${Date.now()}`,
+        clean: true,
+        connectTimeout: 4000,
+        reconnectPeriod: 1000
+    });
+    
+    mqttClient.on('connect', () => {
+        console.log('MQTT connected');
+        isConnected = true;
+        updateStatus(true);
+        
+        // 订阅主题
+        const joinTopic = `${CONFIG.TOPIC_PREFIX}/${roomId}/join`;
+        const progressTopic = `${CONFIG.TOPIC_PREFIX}/${roomId}/progress`;
+        const queryTopic = `${CONFIG.TOPIC_PREFIX}/${roomId}/query`;
+        
+        mqttClient.subscribe([joinTopic, progressTopic, queryTopic], (err) => {
+            if (err) {
+                console.error('Subscribe error:', err);
+            } else {
+                console.log('Subscribed to:', joinTopic, progressTopic, queryTopic);
+            }
+        });
+    });
+    
+    mqttClient.on('message', (topic, message) => {
+        try {
+            const data = JSON.parse(message.toString());
+            console.log('Received:', topic, data);
+            
+            if (topic.includes('/join')) {
+                handleStudentJoin(data);
+            } else if (topic.includes('/progress')) {
+                handleStudentProgress(data);
+            } else if (topic.includes('/query')) {
+                handleStudentQuery(data);
+            }
+        } catch (e) {
+            console.error('Parse message error:', e);
+        }
+    });
+    
+    mqttClient.on('error', (err) => {
+        console.error('MQTT error:', err);
+        isConnected = false;
+        updateStatus(false);
+    });
+    
+    mqttClient.on('close', () => {
+        console.log('MQTT disconnected');
+        isConnected = false;
+        updateStatus(false);
+    });
+}
+
+function updateStatus(connected) {
+    const badge = document.getElementById('statusBadge');
+    const text = document.getElementById('statusText');
+    
+    if (connected) {
+        badge.className = 'status-badge status-online';
+        text.textContent = '在线';
+    } else {
+        badge.className = 'status-badge status-offline';
+        text.textContent = '离线';
+    }
+}
+
+// ==================== 学生数据处理 ====================
+
+// 处理学生查询请求（用于学生端恢复进度）
+function handleStudentQuery(data) {
+    const { studentId, name, class: className, requestId } = data;
+    const studentKey = `${name}_${className}`;
+    
+    console.log('[Teacher Query] Received query from:', name, 'class:', className, 'key:', studentKey);
+    console.log('[Teacher Query] Available students:', Array.from(students.keys()));
+    
+    const responseTopic = `${CONFIG.TOPIC_PREFIX}/${roomId}/queryResponse/${requestId}`;
+    
+    if (students.has(studentKey)) {
+        const student = students.get(studentKey);
+        
+        const response = {
+            found: true,
+            studentId: studentId,
+            name: student.name,
+            class: student.class,
+            currentLevel: student.currentLevel,
+            levelProgress: student.levelProgress,
+            totalScore: student.totalScore,
+            totalTime: student.totalTime,
+            levelTimes: student.levelTimes,
+            completedLevels: Object.keys(student.levelTimes).map(k => parseInt(k)),
+            levelStates: student.levelStates || {},  // 返回拼图状态
+            timestamp: Date.now()
+        };
+        
+        mqttClient.publish(responseTopic, JSON.stringify(response));
+        console.log('[Teacher Query] Sent progress data to:', name, 'topic:', responseTopic);
+    } else {
+        // 学生未找到，返回未找到状态
+        mqttClient.publish(responseTopic, JSON.stringify({
+            found: false,
+            studentId: studentId,
+            timestamp: Date.now()
+        }));
+        console.log('[Teacher Query] Student not found:', name, 'topic:', responseTopic);
+    }
+}
+
+function handleStudentJoin(data) {
+    const { studentId, name, class: className, timestamp } = data;
+    
+    console.log('[Join] Received join message:', data);
+    
+    // 使用 name + class 作为唯一标识，防止同一学生多次登录产生多条记录
+    const studentKey = `${name}_${className}`;
+    console.log('[Join] Student key:', studentKey, 'exists:', students.has(studentKey));
+    
+    if (!students.has(studentKey)) {
+        students.set(studentKey, {
+            id: studentId,
+            name: name || '未知',
+            class: className || '--',
+            currentLevel: 1,
+            levelProgress: '0/7',
+            levelTime: '--:--',
+            totalScore: 0,
+            totalTime: 0,
+            joinTime: timestamp || Date.now(),
+            lastUpdate: Date.now(),
+            isOnline: true, // 在线状态
+            offlineSince: null, // 离线时间
+            levelStartTimes: {}, // 记录每关开始时间
+            levelTimes: {}, // 记录每关用时（秒）
+            levelStates: {} // 记录每关拼图状态（板块位置等）
+        });
+        console.log('[Join] New student joined:', name, 'isOnline: true');
+        updateLeaderboard();
+    } else {
+        // 学生已存在，更新 studentId 和最后更新时间
+        const student = students.get(studentKey);
+        const wasOnline = student.isOnline;
+        student.id = studentId;
+        student.lastUpdate = Date.now();
+        student.isOnline = true;
+        student.offlineSince = null;
+        console.log('[Join] Student rejoined:', name, 'wasOnline:', wasOnline, 'now isOnline: true');
+        updateLeaderboard();
+    }
+    
+    // 发送确认消息，通知学生端老师已在线
+    const ackTopic = `${CONFIG.TOPIC_PREFIX}/${roomId}/ack/${studentId}`;
+    mqttClient.publish(ackTopic, JSON.stringify({
+        type: 'teacherAck',
+        studentId: studentId,
+        roomId: roomId,
+        timestamp: Date.now()
+    }));
+    console.log('[Join] Sent ack to:', name, 'topic:', ackTopic);
+    
+    // 如果该学生有历史数据，直接推送恢复数据（无需学生端主动查询）
+    if (students.has(studentKey)) {
+        const student = students.get(studentKey);
+        const restoreTopic = `${CONFIG.TOPIC_PREFIX}/${roomId}/restore/${studentId}`;
+        const restoreData = {
+            type: 'teacherRestore',
+            studentId: studentId,
+            currentLevel: student.currentLevel,
+            levelProgress: student.levelProgress,
+            totalScore: student.totalScore,
+            totalTime: student.totalTime,
+            levelTimes: student.levelTimes,
+            completedLevels: Object.keys(student.levelTimes || {}).map(k => parseInt(k)),
+            levelStates: student.levelStates || {},
+            timestamp: Date.now()
+        };
+        mqttClient.publish(restoreTopic, JSON.stringify(restoreData));
+        console.log('[Join] Sent restore data to:', name, 'level:', student.currentLevel);
+    }
+}
+
+// 比较进度：返回 true 表示 newProgress 比 oldProgress 更先进
+function isProgressAdvanced(oldLevel, oldProgress, newLevel, newProgress) {
+    // 解析进度 "X/7" -> X
+    const oldCount = parseInt((oldProgress || '0/7').split('/')[0]) || 0;
+    const newCount = parseInt((newProgress || '0/7').split('/')[0]) || 0;
+    
+    if (newLevel > oldLevel) return true;  // 新关卡更高
+    if (newLevel < oldLevel) return false; // 新关卡更低，拒绝
+    // 同一关卡，比较已放置板块数（必须严格前进才算）
+    return newCount > oldCount;
+}
+
+function handleStudentProgress(data) {
+    const { studentId, name, class: className, currentLevel, levelProgress, timestamp, isComplete, isStateSync, levelStates: newLevelStates, isReset } = data;
+    
+    // 回复 pong 给学生端（双向心跳确认）
+    if (studentId && mqttClient && mqttClient.connected) {
+        const pongTopic = `${CONFIG.TOPIC_PREFIX}/${roomId}/pong/${studentId}`;
+        mqttClient.publish(pongTopic, JSON.stringify({
+            type: 'pong',
+            studentId: studentId,
+            timestamp: Date.now()
+        }));
+    }
+    
+    // 使用 name + class 作为唯一标识查找学生
+    const studentKey = `${name}_${className}`;
+    
+    if (!students.has(studentKey)) {
+        console.log(`[Progress] Student not found: ${studentKey}, ignoring progress`);
+        return;
+    }
+    
+    const student = students.get(studentKey);
+    const now = Date.now();
+    const msgTime = timestamp || now;
+    
+    // 处理重置消息：清除该关卡完成记录，重新计时计分
+    if (isReset) {
+        const resetLevel = currentLevel || student.currentLevel;
+        console.log(`[Reset] Clearing level ${resetLevel} state for ${name}`);
+        // 清除该关卡的完成记录
+        if (student.levelTimes && student.levelTimes[resetLevel]) {
+            delete student.levelTimes[resetLevel];
+        }
+        if (student.levelStates && student.levelStates[resetLevel]) {
+            delete student.levelStates[resetLevel];
+        }
+        // 重置进度
+        student.currentLevel = resetLevel;
+        student.levelProgress = '0/7';
+        // 重新计算得分和总用时
+        const completedCount = Object.keys(student.levelTimes || {}).length;
+        student.totalScore = completedCount * 100;
+        student.totalTime = Object.values(student.levelTimes || {}).reduce((sum, t) => sum + t, 0);
+        // 重置开始时间，允许重新计时
+        student.levelStartTimes[resetLevel] = now;
+        student.lastUpdate = now;
+        student.isOnline = true;
+        student.offlineSince = null;
+        saveToLocalStorage();
+        updateLeaderboard();
+        return;
+    }
+    
+    // 保存关卡状态（如果有）
+    if (isStateSync && newLevelStates) {
+        student.levelStates = newLevelStates;
+        student.lastUpdate = now;
+        console.log(`[State] Saved level states for ${name}:`, Object.keys(newLevelStates));
+        // 状态已保存，本地存储由定时器每5秒统一写入
+        // 更新在线状态
+        const wasOnline = student.isOnline;
+        if (!student.isOnline) {
+            student.isOnline = true;
+            student.offlineSince = null;
+            console.log('Student back online (state sync):', name);
+        }
+        // 状态同步消息不更新进度，只保存状态
+        if (!isProgressAdvanced(student.currentLevel, student.levelProgress, currentLevel, levelProgress)) {
+            if (student.isOnline !== wasOnline) {
+                updateLeaderboard();
+            }
+            return;
+        }
+    }
+    
+    // 进度保护：防止低进度覆盖高进度
+    if (!isProgressAdvanced(student.currentLevel, student.levelProgress, currentLevel, levelProgress)) {
+        console.log(`[Progress Guard] Rejected same/older progress for ${name}: ` +
+            `current=L${student.currentLevel} ${student.levelProgress}, ` +
+            `received=L${currentLevel} ${levelProgress}`);
+        // 只更新在线状态和时间戳
+        student.lastUpdate = now;
+        const wasOnline = student.isOnline;
+        if (!student.isOnline) {
+            student.isOnline = true;
+            student.offlineSince = null;
+        }
+        // 在线状态变化时仍需刷新
+        if (student.isOnline !== wasOnline) {
+            updateLeaderboard();
+        }
+        return;
+    }
+    
+    // 更新关卡信息
+    const prevLevel = student.currentLevel;
+    student.currentLevel = currentLevel || student.currentLevel;
+    student.levelProgress = levelProgress || student.levelProgress;
+    student.lastUpdate = now;
+    
+    // 更新在线状态
+    if (!student.isOnline) {
+        student.isOnline = true;
+        student.offlineSince = null;
+        console.log('Student back online:', name);
+    }
+    
+    // 时间统计逻辑
+    // 进入新关卡或第一次开始，记录开始时间
+    if (prevLevel !== student.currentLevel || !student.levelStartTimes[student.currentLevel]) {
+        student.levelStartTimes[student.currentLevel] = msgTime;
+    }
+    
+    // 计算本关用时
+    if (student.levelStartTimes[student.currentLevel]) {
+        const levelTimeSec = Math.floor((now - student.levelStartTimes[student.currentLevel]) / 1000);
+        student.levelTime = formatTime(levelTimeSec);
+    }
+    
+    // 如果关卡完成（进度为7/7 或 isComplete标记），保存该关用时
+    if ((levelProgress === '7/7' || isComplete) && !student.levelTimes[student.currentLevel]) {
+        if (student.levelStartTimes[student.currentLevel]) {
+            student.levelTimes[student.currentLevel] = Math.floor((msgTime - student.levelStartTimes[student.currentLevel]) / 1000);
+        }
+        // 确保 isComplete 时进度也更新为 7/7
+        if (isComplete) {
+            student.levelProgress = '7/7';
+        }
+    }
+    
+    // 计算得分：每关100分（必须在 levelTimes 更新之后）
+    const completedCount = Object.keys(student.levelTimes).length;
+    student.totalScore = completedCount * 100;
+    
+    // 计算总用时：所有已完成关卡的用时总和
+    student.totalTime = Object.values(student.levelTimes).reduce((sum, t) => sum + t, 0);
+    
+    updateLeaderboard();
+}
+
+// ==================== 排行榜渲染 ====================
+// 使用行级更新避免整表闪烁
+let lastStudentData = new Map();
+let updateLeaderboardTimer = null;
+let pendingUpdate = false;
+
+function updateLeaderboard() {
+    pendingUpdate = true;
+    if (updateLeaderboardTimer) {
+        clearTimeout(updateLeaderboardTimer);
+    }
+    updateLeaderboardTimer = setTimeout(() => {
+        updateLeaderboardTimer = null;
+        if (pendingUpdate) {
+            pendingUpdate = false;
+            doUpdateLeaderboard();
+        }
+    }, 1000);
+}
+
+function doUpdateLeaderboard() {
+    const tbody = document.getElementById('leaderboardBody');
+    const now = new Date();
+    document.getElementById('lastUpdate').textContent = `最后更新: ${now.toLocaleTimeString()}`;
+    
+    // 转换为数组并排序
+    const studentList = Array.from(students.values());
+    
+    // 排序规则：得分 > 当前进度 > 总用时
+    studentList.sort((a, b) => {
+        // 1. 总得分高优先
+        if (b.totalScore !== a.totalScore) {
+            return b.totalScore - a.totalScore;
+        }
+        // 2. 同分时，当前关卡进度高优先（解析 "X/7"）
+        const aProgress = parseInt((a.levelProgress || '0/7').split('/')[0]) || 0;
+        const bProgress = parseInt((b.levelProgress || '0/7').split('/')[0]) || 0;
+        if (bProgress !== aProgress) {
+            return bProgress - aProgress;
+        }
+        // 3. 同分同进度，总用时短优先（含当前关卡进行中时间）
+        const aTotal = getDisplayTotalTime(a);
+        const bTotal = getDisplayTotalTime(b);
+        return aTotal - bTotal;
+    });
+    
+    // 实时计算本关用时和显示总用时（已完成关卡的学生跳过，时间固定）
+    const nowMs = Date.now();
+    studentList.forEach(student => {
+        // 只对未完成当前关卡的学生实时更新本关用时
+        if (student.levelStartTimes && student.levelStartTimes[student.currentLevel] &&
+            !(student.levelTimes && student.levelTimes[student.currentLevel])) {
+            const levelTimeSec = Math.floor((nowMs - student.levelStartTimes[student.currentLevel]) / 1000);
+            student.levelTime = formatTime(levelTimeSec);
+        }
+        // 已完成当前关卡：用 levelTimes 中的精确值显示
+        if (student.levelTimes && student.levelTimes[student.currentLevel]) {
+            student.levelTime = formatTime(student.levelTimes[student.currentLevel]);
+        }
+        // 计算实时显示总用时
+        student.displayTotalTime = getDisplayTotalTime(student);
+    });
+    
+    // 更新统计
+    document.getElementById('onlineCount').textContent = studentList.length;
+    // 已完成全部关卡的学生数（基于 levelTimes 记录，更可靠）
+    const completed = studentList.filter(s => 
+        Object.keys(s.levelTimes || {}).length >= CONFIG.LEVELS_COUNT
+    ).length;
+    document.getElementById('completedCount').textContent = completed;
+    
+    // 计算全通平均用时（只统计已完成全部3关的学生）
+    const completedStudents = studentList.filter(s => 
+        Object.keys(s.levelTimes || {}).length >= CONFIG.LEVELS_COUNT && s.totalTime > 0
+    );
+    if (completedStudents.length > 0) {
+        const avgTime = completedStudents.reduce((sum, s) => sum + s.totalTime, 0) / completedStudents.length;
+        document.getElementById('avgTime').textContent = formatTime(avgTime);
+    } else {
+        document.getElementById('avgTime').textContent = '--:--';
+    }
+    
+    // 渲染表格
+    if (studentList.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="8" class="empty-state">
+                    <div class="empty-state-icon">📊</div>
+                    <div class="empty-state-text">等待学生加入...</div>
+                </td>
+            </tr>
+        `;
+        lastStudentData.clear();
+        return;
+    }
+    
+    // 最小化 DOM 更新：只移动排名变化了的行，只改真正变化的数据
+    const existingRows = new Map();
+    Array.from(tbody.children).forEach(row => {
+        const key = row.getAttribute('data-key');
+        if (key) existingRows.set(key, row);
+    });
+    
+    const neededKeys = new Set();
+    let prevRow = null;
+    
+    studentList.forEach((student, index) => {
+        const key = encodeURIComponent(`${student.name}_${student.class}`);
+        neededKeys.add(key);
+        
+        let row = existingRows.get(key);
+        const rank = index + 1;
+        const rankClass = rank <= 3 ? `rank-${rank}` : '';
+        const isNew = !lastStudentData.has(key);
+        
+        if (!row) {
+            // 创建新行
+            const tempDiv = document.createElement('div');
+            tempDiv.innerHTML = `<table><tbody>${createStudentRow(student, index)}</tbody></table>`;
+            row = tempDiv.querySelector('tr');
+            existingRows.set(key, row);
+        } else {
+            // 更新排名样式
+            row.className = isNew ? `${rankClass} new-row` : rankClass;
+            
+            // 更新排名数字
+            const rankNumEl = row.querySelector('.rank-number');
+            if (rankNumEl) {
+                rankNumEl.textContent = rank <= 3 ? '' : rank;
+            }
+            
+            // 只更新数据有变化的单元格
+            const lastData = lastStudentData.get(key);
+            if (lastData) {
+                // 在线状态
+                if (lastData.isOnline !== student.isOnline) {
+                    const statusCell = row.querySelector('td:nth-child(2)');
+                    if (statusCell) {
+                        const onlineStatus = student.isOnline !== false ? '<span class="online-dot"></span>' : '<span class="offline-dot"></span>';
+                        statusCell.innerHTML = `${onlineStatus} ${escapeHtml(student.name)}`;
+                    }
+                }
+                
+                // 关卡
+                const levelText = Object.keys(student.levelTimes || {}).length >= CONFIG.LEVELS_COUNT ? '已完成' : '第 ' + student.currentLevel + ' 关';
+                const levelCell = row.querySelector('td:nth-child(4)');
+                if (levelCell && levelCell.textContent !== levelText) {
+                    levelCell.textContent = levelText;
+                }
+                
+                // 进度条
+                if (lastData.levelProgress !== student.levelProgress) {
+                    const progressPercent = calculateProgressPercent(student.levelProgress);
+                    const progressFill = row.querySelector('.progress-fill');
+                    const progressText = row.querySelector('.progress-text');
+                    if (progressFill) progressFill.style.width = `${progressPercent}%`;
+                    if (progressText) progressText.textContent = student.levelProgress;
+                }
+                
+                // 本关用时
+                if (lastData.levelTime !== student.levelTime) {
+                    const timeCell = row.querySelector('td:nth-child(6)');
+                    if (timeCell) {
+                        timeCell.textContent = student.levelTime;
+                        timeCell.className = `time-display ${getTimeClass(student.levelTime)}`;
+                    }
+                }
+                
+                // 总得分
+                if (lastData.totalScore !== student.totalScore) {
+                    const scoreCell = row.querySelector('td:nth-child(7)');
+                    if (scoreCell) {
+                        scoreCell.textContent = student.totalScore;
+                        scoreCell.className = `score ${student.totalScore >= 300 ? 'score-perfect' : student.totalScore >= 200 ? 'score-good' : 'score-normal'}`;
+                    }
+                }
+                
+                // 总用时（含当前关卡进行中时间）
+                const displayTotal = student.displayTotalTime || getDisplayTotalTime(student);
+                const lastDisplayTotal = lastData.displayTotalTime || 0;
+                if (lastDisplayTotal !== displayTotal) {
+                    const totalTimeCell = row.querySelector('td:nth-child(8)');
+                    if (totalTimeCell) {
+                        totalTimeCell.textContent = displayTotal > 0 ? formatTime(displayTotal) : '--:--';
+                    }
+                }
+            }
+        }
+        
+        // 确保行在正确位置（只在位置不对时才移动）
+        if (prevRow) {
+            if (row !== prevRow.nextElementSibling) {
+                prevRow.after(row);
+            }
+        } else {
+            if (row !== tbody.firstElementChild) {
+                tbody.prepend(row);
+            }
+        }
+        prevRow = row;
+    });
+    
+    // 删除已不在列表中的行
+    existingRows.forEach((row, key) => {
+        if (!neededKeys.has(key)) {
+            row.remove();
+        }
+    });
+    
+    // 保存当前数据用于下次比较
+    lastStudentData.clear();
+    studentList.forEach(student => {
+        lastStudentData.set(encodeURIComponent(`${student.name}_${student.class}`), {
+            levelProgress: student.levelProgress,
+            levelTime: student.levelTime,
+            totalScore: student.totalScore,
+            totalTime: student.totalTime,
+            displayTotalTime: student.displayTotalTime || getDisplayTotalTime(student),
+            currentLevel: student.currentLevel,
+            isOnline: student.isOnline
+        });
+    });
+    
+}
+
+// 定期检查学生在线状态 + 保存本地存储（每5秒统一处理）
+setInterval(() => {
+    const now = Date.now();
+    let hasChanges = false;
+    
+    students.forEach((student, key) => {
+        // 超过8秒没有更新，标记为离线（学生心跳3秒，留网络抖动余地）
+        if (student.isOnline && now - student.lastUpdate > 8000) {
+            student.isOnline = false;
+            student.offlineSince = now;
+            hasChanges = true;
+            console.log('Student offline:', student.name);
+        }
+    });
+    
+    if (hasChanges) {
+        updateLeaderboard();
+    }
+    
+    // 统一保存到 localStorage
+    saveToLocalStorage();
+}, 5000);
+
+function createStudentRow(student, index) {
+    const rank = index + 1;
+    const rankClass = rank <= 3 ? `rank-${rank}` : '';
+    const progressPercent = calculateProgressPercent(student.levelProgress);
+    const timeClass = getTimeClass(student.levelTime);
+    const scoreClass = student.totalScore >= 300 ? 'score-perfect' : student.totalScore >= 200 ? 'score-good' : 'score-normal';
+    const onlineStatus = student.isOnline !== false ? '<span class="online-dot"></span>' : '<span class="offline-dot"></span>';
+    const key = encodeURIComponent(`${student.name}_${student.class}`);
+    
+    return `
+        <tr class="${rankClass} new-row" data-key="${key}">
+            <td><span class="rank-number">${rank <= 3 ? '' : rank}</span></td>
+            <td>
+                <div class="student-name">${onlineStatus} ${escapeHtml(student.name)}</div>
+            </td>
+            <td>${escapeHtml(student.class)}</td>
+            <td>${Object.keys(student.levelTimes || {}).length >= CONFIG.LEVELS_COUNT ? '已完成' : '第 ' + student.currentLevel + ' 关'}</td>
+            <td>
+                <div class="progress-cell">
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: ${progressPercent}%"></div>
+                    </div>
+                    <span class="progress-text">${student.levelProgress}</span>
+                </div>
+            </td>
+            <td class="time-display ${timeClass}">${student.levelTime}</td>
+            <td class="score ${scoreClass}">${student.totalScore}</td>
+            <td class="time-display">${student.displayTotalTime > 0 ? formatTime(student.displayTotalTime) : '--:--'}</td>
+        </tr>
+    `;
+}
+
+function calculateProgressPercent(progress) {
+    if (!progress || progress === '--') return 0;
+    const match = progress.match(/(\d+)\/(\d+)/);
+    if (match) {
+        const [_, current, total] = match;
+        return Math.round((parseInt(current) / parseInt(total)) * 100);
+    }
+    return 0;
+}
+
+function getTimeClass(timeStr) {
+    if (!timeStr || timeStr === '--:--') return '';
+    const parts = timeStr.split(':');
+    if (parts.length === 2) {
+        const seconds = parseInt(parts[0]) * 60 + parseInt(parts[1]);
+        if (seconds < 120) return 'good';
+        if (seconds < 300) return 'warning';
+        return 'danger';
+    }
+    return '';
+}
+
+function formatTime(seconds) {
+    if (!seconds || seconds <= 0) return '--:--';
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+}
+
+// 计算显示用总用时（已完成关卡 + 当前关卡已用时间）
+function getDisplayTotalTime(student) {
+    const completedTime = student.totalTime || 0;
+    if (student.levelStartTimes && student.levelStartTimes[student.currentLevel] &&
+        !(student.levelTimes && student.levelTimes[student.currentLevel])) {
+        const currentSec = Math.floor((Date.now() - student.levelStartTimes[student.currentLevel]) / 1000);
+        return completedTime + currentSec;
+    }
+    return completedTime;
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// ==================== 初始化 ====================
+
+// 定期刷新本关用时+总用时（每秒更新，不依赖消息驱动）
+setInterval(() => {
+    if (students.size === 0) return;
+    const nowMs = Date.now();
+    const tbody = document.getElementById('leaderboardBody');
+    if (!tbody) return;
+    
+    students.forEach((student, key) => {
+        if (!student.levelStartTimes || !student.levelStartTimes[student.currentLevel]) return;
+        // 已完成当前关卡的不需要实时更新
+        if (student.levelTimes && student.levelTimes[student.currentLevel]) return;
+        
+        const levelTimeSec = Math.floor((nowMs - student.levelStartTimes[student.currentLevel]) / 1000);
+        const newTime = formatTime(levelTimeSec);
+        // 总用时 = 已完成关卡用时 + 当前关卡已用时间
+        const displayTotalSec = getDisplayTotalTime(student);
+        const newTotalTime = formatTime(displayTotalSec);
+        
+        student.levelTime = newTime;
+        // 直接更新 DOM，不走整表刷新
+        const rowKey = encodeURIComponent(`${student.name}_${student.class}`);
+        const row = tbody.querySelector(`tr[data-key="${rowKey}"]`);
+        if (row) {
+            // 本关用时
+            const timeCell = row.querySelector('td:nth-child(6)');
+            if (timeCell) {
+                timeCell.textContent = newTime;
+                timeCell.className = `time-display ${getTimeClass(newTime)}`;
+            }
+            // 总用时（含当前关卡）
+            const totalTimeCell = row.querySelector('td:nth-child(8)');
+            if (totalTimeCell) {
+                totalTimeCell.textContent = newTotalTime;
+            }
+        }
+    });
+}, 1000);
+
+// 定期刷新（处理离线学生的辅助检查）
+setInterval(() => {
+    const now = Date.now();
+    students.forEach((student, id) => {
+        // 超过30秒没有更新，额外处理（由上面5秒定时器负责在线判断）
+    });
+}, 10000);
+
+// ==================== 数据导出 ====================
+function exportData(format) {
+    const studentList = Array.from(students.values());
+    if (studentList.length === 0) {
+        alert('暂无数据可导出');
+        return;
+    }
+    
+    // 排序：得分 > 当前关卡 > 关卡进度 > 总用时
+    studentList.sort((a, b) => {
+        if (b.totalScore !== a.totalScore) {
+            return b.totalScore - a.totalScore;
+        }
+        if (b.currentLevel !== a.currentLevel) {
+            return b.currentLevel - a.currentLevel;
+        }
+        const aProgress = parseInt((a.levelProgress || '0/7').split('/')[0]) || 0;
+        const bProgress = parseInt((b.levelProgress || '0/7').split('/')[0]) || 0;
+        if (bProgress !== aProgress) {
+            return bProgress - aProgress;
+        }
+        return a.totalTime - b.totalTime;
+    });
+    
+    const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+    const filename = `tangram_ranking_${roomId}_${timestamp}`;
+    
+    if (format === 'csv') {
+        // CSV 格式
+        const headers = ['排名', '姓名', '班级', '当前关卡', '进度', '本关用时', '总得分', '总用时', '在线状态'];
+        const rows = studentList.map((s, i) => [
+            i + 1,
+            s.name,
+            s.class,
+            Object.keys(s.levelTimes || {}).length >= CONFIG.LEVELS_COUNT ? '已完成' : `第${s.currentLevel}关`,
+            s.levelProgress,
+            s.levelTime,
+            s.totalScore,
+            s.totalTime > 0 ? formatTime(s.totalTime) : '--:--',
+            s.isOnline !== false ? '在线' : '离线'
+        ]);
+        
+        const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+        downloadFile(csvContent, `${filename}.csv`, 'text/csv;charset=utf-8;');
+    } else {
+        // JSON 格式
+        const data = {
+            exportTime: new Date().toISOString(),
+            roomId: roomId,
+            brokerUrl: brokerUrl,
+            totalStudents: studentList.length,
+            students: studentList.map((s, i) => ({
+                rank: i + 1,
+                name: s.name,
+                class: s.class,
+                currentLevel: s.currentLevel,
+                levelProgress: s.levelProgress,
+                levelTime: s.levelTime,
+                totalScore: s.totalScore,
+                totalTime: s.totalTime,
+                isOnline: s.isOnline !== false,
+                joinTime: new Date(s.joinTime).toISOString(),
+                lastUpdate: new Date(s.lastUpdate).toISOString()
+            }))
+        };
+        
+        downloadFile(JSON.stringify(data, null, 2), `${filename}.json`, 'application/json');
+    }
+    
+    alert(`已导出 ${studentList.length} 条记录`);
+}
+
+function downloadFile(content, filename, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+}
+</script>
+</body>
+</html>
